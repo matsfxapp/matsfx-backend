@@ -29,3 +29,40 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./...
+
+  generated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: matsfx
+          POSTGRES_PASSWORD: matsfx
+          POSTGRES_DB: matsfx
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      MIGRATE_DEV_URL: postgres://matsfx:matsfx@localhost:5432/matsfx?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.x"
+
+      - run: go generate ./ent
+      - run: go run ./cmd/migrate ci
+
+      - name: generated files up to date
+        run: |
+          changes="$(git status --porcelain)"
+          if [ -n "$changes" ]; then
+            echo "out of date, run go generate ./ent and go run ./cmd/migrate <name>:"
+            echo "$changes"
+            git diff
+            exit 1
+          fi
